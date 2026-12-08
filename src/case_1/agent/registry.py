@@ -22,6 +22,9 @@ def build_registry():
 
     return {
         "docx": ("Word-документ (политика компании)", DocxRAG(docx_path)),
-        "json": ("JSON-файл (структурированные данные о сотрудниках)", JsonRAG(json_path)),
+        "json": (
+            "JSON-файл (структурированные данные о сотрудниках)",
+            JsonRAG(json_path),
+        ),
         "db": ("База данных SQLite (таблицы сотрудников и отделов)", DBRAG(db_path)),
     }

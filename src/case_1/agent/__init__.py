@@ -56,7 +56,9 @@ class Agent:
                         if payload.get("retry_feedback"):
                             continue
                         outcome["final_answer"] = payload.get("final_answer", "")
-                        outcome["contradictions"] = list(payload.get("contradictions") or [])
+                        outcome["contradictions"] = list(
+                            payload.get("contradictions") or []
+                        )
         except GraphRecursionError:
             outcome["final_answer"] = (
                 "Достигнут лимит итераций графа — выполнение остановлено "
@@ -69,7 +71,7 @@ __all__ = [
     "Agent",
     "AgentConfig",
     "AgentState",
-    "build_registry",
-    "build_graph",
     "agent_config",
+    "build_graph",
+    "build_registry",
 ]

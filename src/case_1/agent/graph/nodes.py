@@ -1,8 +1,19 @@
-from pydantic import BaseModel, Field
 from langgraph.types import Send
+from pydantic import BaseModel, Field
+
+from case_1.rag.config import rag_config
 
 from ..config import agent_config, get_llm
-from case_1.rag.config import rag_config
+
+_RAG_ERRORS = (
+    ValueError,
+    TypeError,
+    KeyError,
+    IndexError,
+    RuntimeError,
+    AttributeError,
+    OSError,
+)
 
 
 class RefinedQuery(BaseModel):
@@ -10,9 +21,15 @@ class RefinedQuery(BaseModel):
 
 
 class SubAgentExtract(BaseModel):
-    relevant: bool = Field(description="есть ли в документах информация, относящаяся к запросу")
-    extract: str = Field(description="выдержка, содержащая только релевантные запросу факты")
-    confidence: float = Field(default=0.5, ge=0.0, le=1.0, description="уверенность в релевантности")
+    relevant: bool = Field(
+        description="есть ли в документах информация, относящаяся к запросу"
+    )
+    extract: str = Field(
+        description="выдержка, содержащая только релевантные запросу факты"
+    )
+    confidence: float = Field(
+        default=0.5, ge=0.0, le=1.0, description="уверенность в релевантности"
+    )
 
 
 class Synthesis(BaseModel):
@@ -71,10 +88,12 @@ def refine_query(state: dict) -> dict:
         prompt += "\n\nПредыдущие формулировки (не повторяй их): " + "; ".join(history)
 
     try:
-        refined = llm.with_structured_output(RefinedQuery).invoke(
-            [("system", REFINE_SYSTEM), ("human", prompt)]
-        ).query.strip()
-    except Exception:
+        refined = (
+            llm.with_structured_output(RefinedQuery)
+            .invoke([("system", REFINE_SYSTEM), ("human", prompt)])
+            .query.strip()
+        )
+    except _RAG_ERRORS:
         refined = ""
     if not refined or refined in history:
         refined = user_query
@@ -119,7 +138,7 @@ def make_subagent(registry: dict):
         }
         try:
             docs = rag.retrieve(query, rag_config.top_k)
-        except Exception as exc:
+        except _RAG_ERRORS as exc:
             docs = []
             result["note"] = f"ошибка поиска: {exc}"
 
@@ -139,15 +158,17 @@ def make_subagent(registry: dict):
             "Извлеки выдержку с фактами, релевантными исходному запросу пользователя."
         )
         try:
-            answer = get_llm().with_structured_output(SubAgentExtract).invoke(
-                [("system", SUBAGENT_SYSTEM), ("human", prompt)]
+            answer = (
+                get_llm()
+                .with_structured_output(SubAgentExtract)
+                .invoke([("system", SUBAGENT_SYSTEM), ("human", prompt)])
             )
             if answer.relevant and answer.extract.strip():
                 result["extract"] = answer.extract.strip()
                 result["confidence"] = float(answer.confidence)
             else:
                 result["note"] = "релевантных фактов нет"
-        except Exception as exc:
+        except _RAG_ERRORS as exc:
             result["note"] = f"ошибка извлечения: {exc}"
 
         return {"pending_results": [result]}
@@ -182,15 +203,17 @@ def synthesize(state: dict) -> dict:
         "Составь итоговый ответ на вопрос, опираясь только на выдержки."
     )
     try:
-        synthesis = get_llm().with_structured_output(Synthesis).invoke(
-            [("system", SYNTHESIS_SYSTEM), ("human", prompt)]
+        synthesis = (
+            get_llm()
+            .with_structured_output(Synthesis)
+            .invoke([("system", SYNTHESIS_SYSTEM), ("human", prompt)])
         )
         return {
             "final_answer": synthesis.answer,
             "contradictions": synthesis.contradictions,
             "retry_feedback": "",
         }
-    except Exception:
+    except _RAG_ERRORS:
         return {
             "final_answer": parts,
             "contradictions": [],

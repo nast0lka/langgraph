@@ -37,7 +37,9 @@ def default_out_path(dataset_path: str) -> str:
     return str(Path(dataset_path).with_suffix(".results.json"))
 
 
-def run_dataset(dataset_path: str, out_path: str | None = None, agent: Agent | None = None):
+def run_dataset(
+    dataset_path: str, out_path: str | None = None, agent: Agent | None = None
+):
     """Прогнать все запросы из датасета через агента и записать ответы в файл.
 
     Для каждого вопроса в выходной файл записывается запись с самим вопросом
@@ -75,7 +77,12 @@ def main() -> None:
         description="Прогон датасета запросов через мультиагентную RAG-систему"
     )
     _ = parser.add_argument("dataset", type=str, help="файл с запросами (JSON или txt)")
-    _ = parser.add_argument("--out", type=str, default=None, help="файл результатов (по умолчанию рядом с датасетом)")
+    _ = parser.add_argument(
+        "--out",
+        type=str,
+        default=None,
+        help="файл результатов (по умолчанию рядом с датасетом)",
+    )
     args = parser.parse_args()
 
     if not os.path.exists(args.dataset):

@@ -54,5 +54,7 @@ class LocalTFIDFEmbedder:
 
 def get_embedder():
     if rag_config.embed_provider == "openai":
-        return OpenAIEmbeddings(model=rag_config.embed_model, api_key=rag_config.openai_api_key)
+        return OpenAIEmbeddings(
+            model=rag_config.embed_model, api_key=rag_config.openai_api_key
+        )
     return LocalTFIDFEmbedder()

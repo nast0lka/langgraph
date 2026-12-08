@@ -7,13 +7,13 @@ from .llm import get_llm
 from .vector_store import VectorStore
 
 __all__ = [
-    "RAGConfig",
-    "rag_config",
     "DBRAG",
     "DocxRAG",
     "JsonRAG",
-    "VectorStore",
     "LocalTFIDFEmbedder",
+    "RAGConfig",
+    "VectorStore",
     "get_embedder",
     "get_llm",
+    "rag_config",
 ]

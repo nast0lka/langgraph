@@ -10,13 +10,16 @@ def run_query(agent: Agent, text: str) -> None:
         elif node == "rag_subagent":
             for r in payload.get("pending_results") or []:
                 if r.get("extract"):
-                    status = f"выжимка получена (уверенность {r.get('confidence', 0):.2f})"
+                    status = (
+                        f"выжимка получена (уверенность {r.get('confidence', 0):.2f})"
+                    )
                 else:
                     status = f"нет данных ({r.get('note', '')})"
                 print(f"[Саб-агент {r.get('source')}] {status}")
-        elif node == "synthesize":
-            if payload.get("retry_feedback"):
-                print(f"[Синтез] {payload['retry_feedback']} — переформулирую запрос...")
+        elif node == "synthesize" and payload.get("retry_feedback"):
+            print(
+                f"[Синтез] {payload['retry_feedback']} — переформулирую запрос..."
+            )
 
     outcome = agent.query(text, on_update=on_update)
     print(f"\n[Итоговый ответ]\n{outcome.get('final_answer', '')}")
@@ -28,7 +31,9 @@ def run_query(agent: Agent, text: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Мультиагентная RAG-система на LangGraph")
+    parser = argparse.ArgumentParser(
+        description="Мультиагентная RAG-система на LangGraph"
+    )
     parser.add_argument("--seed", action="store_true", help="создать тестовые данные")
     parser.add_argument("--query", type=str, default=None, help="одиночный запрос")
     args = parser.parse_args()

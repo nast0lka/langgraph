@@ -25,6 +25,7 @@ class AgentConfig:
 
 agent_config = AgentConfig()
 
+
 def get_llm() -> ChatOpenAI:
     return ChatOpenAI(
         model=agent_config.llm_model,

@@ -16,7 +16,7 @@ def _load_paragraphs(path: str) -> list[tuple[list[str], str]]:
         if not text:
             continue
         style = (p.style.name or "").lower()
-        if style.startswith("heading") or style.startswith("заголовок"):
+        if style.startswith(("heading", "заголовок")):
             digits = "".join(ch for ch in (p.style.name or "") if ch.isdigit())
             level = int(digits) if digits else 1
             headings = headings[: level - 1] + [text]

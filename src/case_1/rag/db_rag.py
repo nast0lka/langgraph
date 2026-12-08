@@ -70,7 +70,9 @@ class DBRAG:
             return []
         lines = [", ".join(f"{c}={v}" for c, v in zip(cols, row)) for row in rows]
         text = f"Таблицы: {tables}\nSQL-запрос: {sql}\nРезультаты:\n" + "\n".join(lines)
-        return [{"text": text, "meta": {"tables": tables}, "score": schema_hits[0]["score"]}]
+        return [
+            {"text": text, "meta": {"tables": tables}, "score": schema_hits[0]["score"]}
+        ]
 
     def _generate_sql(self, query: str, schema_text: str) -> str | None:
         prompt = (
@@ -80,8 +82,13 @@ class DBRAG:
             "Только SELECT или WITH...SELECT, без точки с запятой и без пояснений."
         )
         try:
-            raw = get_llm().with_structured_output(SQLResult).invoke([("human", prompt)]).sql
-        except Exception:
+            raw = (
+                get_llm()
+                .with_structured_output(SQLResult)
+                .invoke([("human", prompt)])
+                .sql
+            )
+        except (ValueError, TypeError, KeyError, IndexError, RuntimeError, AttributeError):
             return None
         sql = (raw or "").strip().rstrip(";").strip()
         if not sql or ";" in sql:

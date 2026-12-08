@@ -1,6 +1,6 @@
 import json
 import os
-from typing import Iterator
+from collections.abc import Iterator
 
 from .embeddings import get_embedder
 from .vector_store import VectorStore

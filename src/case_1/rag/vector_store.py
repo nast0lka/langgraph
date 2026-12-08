@@ -2,7 +2,9 @@ import numpy as np
 
 
 class VectorStore:
-    def __init__(self, texts: list[str], metas: list[dict], embedder, min_score: float = 0.05):
+    def __init__(
+        self, texts: list[str], metas: list[dict], embedder, min_score: float = 0.05
+    ):
         self.embedder = embedder
         self.min_score = min_score
         self.texts = texts
