@@ -185,7 +185,10 @@ scripts/seed_data.py     генерация тестовых данных по �
 rag/                     МОДУЛЬ RAG (только индексирование и поиск)
   config.py              настройки из .env (EMBED_*, VECTOR_DB_DIR, CHUNK_SIZE, TOP_K)
   embeddings.py          локальный TF-IDF-эмбеддер + фабрика эмбеддера
-  sqlite_vec_store.py    индексатор каталогов, SQLite-vec БД и LocalVectorRAG
+  loaders.py             обход каталогов, чтение файлов и нарезка на фрагменты
+  vector_store.py        SQLite-vec БД, индексирование и поиск по одному каталогу
+  local_rag.py           LocalVectorRAG — поиск по всем готовым БД
+  sqlite_vec_store.py    CLI-точка входа индексатора и поиска
 
 agent/                   МОДУЛЬ АГЕНТНОЙ СИСТЕМЫ (использует готовые БД)
   config.py              настройки агента из .env
