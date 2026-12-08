@@ -9,16 +9,17 @@ load_dotenv()
 @dataclass
 class RAGConfig:
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
-    llm_model: str = os.getenv("LLM_MODEL", "gpt-4o-mini")
-    llm_base_url: str | None = os.getenv("LLM_BASE_URL") or None
-    llm_temperature: float = float(os.getenv("LLM_TEMPERATURE", "0"))
 
     embed_provider: str = os.getenv("EMBED_PROVIDER", "openai")
     embed_model: str = os.getenv("EMBED_MODEL", "text-embedding-3-small")
+    embed_batch_size: int = int(os.getenv("EMBED_BATCH_SIZE", "64"))
+
+    vector_db_dir: str = os.getenv("VECTOR_DB_DIR", "data/vector_db")
+    min_score: float = float(os.getenv("MIN_SCORE", "0.05"))
 
     chunk_size: int = int(os.getenv("CHUNK_SIZE", "900"))
+    db_row_limit: int = int(os.getenv("DB_ROW_LIMIT", "1000"))
     top_k: int = int(os.getenv("TOP_K", "5"))
-    sql_row_limit: int = int(os.getenv("SQL_ROW_LIMIT", "20"))
 
 
 rag_config = RAGConfig()

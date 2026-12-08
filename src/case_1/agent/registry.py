@@ -1,30 +1,22 @@
-import os
-
-from case_1.rag.db_rag import DBRAG
-from case_1.rag.docx_rag import DocxRAG
-from case_1.rag.json_rag import JsonRAG
-
-from .config import agent_config
+from case_1.rag import LocalVectorRAG
 
 
 def build_registry():
-    docx_path = os.path.join(agent_config.data_dir, agent_config.docx_file)
-    json_path = os.path.join(agent_config.data_dir, agent_config.json_file)
-    db_path = os.path.join(agent_config.data_dir, agent_config.db_file)
+    """Собрать источники из готовых локальных векторных БД.
 
-    missing = [p for p in (docx_path, json_path, db_path) if not os.path.exists(p)]
-    if missing:
+    Один каталог, проиндексированный в отдельную БД, становится отдельным
+    источником для саб-агента. Никакие файлы при старте не загружаются.
+    """
+    rag = LocalVectorRAG()
+    if not rag.stores:
         raise FileNotFoundError(
-            "Отсутствуют файлы данных: "
-            + ", ".join(missing)
-            + ". Создайте их командой: py main.py --seed"
+            f"Не найдены локальные векторные БД в {rag.db_dir}. "
+            "Сначала проиндексируйте каталоги:\n"
+            "  python -m case_1.rag.sqlite_vec_store "
+            "--dirs data/docs data/json data/db"
         )
 
     return {
-        "docx": ("Word-документ (политика компании)", DocxRAG(docx_path)),
-        "json": (
-            "JSON-файл (структурированные данные о сотрудниках)",
-            JsonRAG(json_path),
-        ),
-        "db": ("База данных SQLite (таблицы сотрудников и отделов)", DBRAG(db_path)),
+        key: (description, store)
+        for key, description, store in rag.iter_sources()
     }

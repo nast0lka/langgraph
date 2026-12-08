@@ -15,9 +15,9 @@ class AgentConfig:
     llm_temperature: float = float(os.getenv("LLM_TEMPERATURE", "0"))
 
     data_dir: str = os.getenv("DATA_DIR", "data")
-    docx_file: str = os.getenv("DOCX_FILE", "policy.docx")
-    json_file: str = os.getenv("JSON_FILE", "employees.json")
-    db_file: str = os.getenv("DB_FILE", "company.db")
+    docx_file: str = os.getenv("DOCX_FILE", "docs/policy.docx")
+    json_file: str = os.getenv("JSON_FILE", "json/employees.json")
+    db_file: str = os.getenv("DB_FILE", "db/company.db")
 
     max_refine_attempts: int = int(os.getenv("MAX_REFINE_ATTEMPTS", "3"))
     recursion_limit: int = int(os.getenv("RECURSION_LIMIT", "40"))
