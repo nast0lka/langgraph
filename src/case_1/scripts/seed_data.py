@@ -9,11 +9,25 @@ from case_1.agent.config import agent_config
 
 def seed_all() -> None:
     data_dir = agent_config.data_dir
-    os.makedirs(data_dir, exist_ok=True)
-    seed_docx(os.path.join(data_dir, agent_config.docx_file))
-    seed_json(os.path.join(data_dir, agent_config.json_file))
-    seed_db(os.path.join(data_dir, agent_config.db_file))
+    docx_path = os.path.join(data_dir, agent_config.docx_file)
+    json_path = os.path.join(data_dir, agent_config.json_file)
+    db_path = os.path.join(data_dir, agent_config.db_file)
+
+    # Каждый тип источника лежит в своём каталоге — при индексации для
+    # каждого каталога будет создана отдельная векторная БД.
+    for path in (docx_path, json_path, db_path):
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+
+    seed_docx(docx_path)
+    seed_json(json_path)
+    seed_db(db_path)
     print(f"Тестовые данные созданы в каталоге: {data_dir}")
+    print("Каталоги для индексации:")
+    print(f"  {os.path.dirname(docx_path)}")
+    print(f"  {os.path.dirname(json_path)}")
+    print(f"  {os.path.dirname(db_path)}")
 
 
 def seed_docx(path: str) -> None:
