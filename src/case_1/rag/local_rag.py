@@ -70,9 +70,21 @@ class LocalVectorRAG:
                 stores.append(store)
         return stores
 
-    def retrieve(self, query: str, k: int | None = None) -> list[SearchHit]:
+    def _select(self, db_path: str | Path | None) -> list[SQLiteVecStore]:
+        if db_path is None:
+            return self.stores
+        target = Path(db_path).expanduser().resolve()
+        return [store for store in self.stores if store.db_path == target]
+
+    def retrieve(
+        self,
+        query: str,
+        k: int | None = None,
+        db_path: str | Path | None = None,
+    ) -> list[SearchHit]:
         limit = int(k if k is not None else rag_config.top_k)
-        if limit <= 0 or not self.stores:
+        stores = self._select(db_path)
+        if limit <= 0 or not stores:
             return []
 
         query_vector = _normalize_query(
@@ -86,11 +98,11 @@ class LocalVectorRAG:
                 log.warning("Пропускаю %s: %s", store.db_path.name, exc)
                 return []
 
-        if len(self.stores) == 1:
-            results = [run(self.stores[0])]
+        if len(stores) == 1:
+            results = [run(stores[0])]
         else:
-            with ThreadPoolExecutor(min(len(self.stores), 8)) as pool:
-                results = list(pool.map(run, self.stores))
+            with ThreadPoolExecutor(min(len(stores), 8)) as pool:
+                results = list(pool.map(run, stores))
 
         return heapq.nlargest(
             limit, chain.from_iterable(results), key=lambda h: h["score"]
@@ -99,10 +111,14 @@ class LocalVectorRAG:
     search = retrieve
 
     def retrieve_text(
-        self, query: str, k: int | None = None, max_chars: int = 6000
+        self,
+        query: str,
+        k: int | None = None,
+        max_chars: int = 6000,
+        db_path: str | Path | None = None,
     ) -> str:
         """Топ-k фрагментов одной строкой, готовой для подстановки в промпт."""
-        hits = self.retrieve(query, k)
+        hits = self.retrieve(query, k, db_path=db_path)
         return format_hits(hits, max_chars=max_chars) if hits else ""
 
     def iter_sources(self) -> Iterator[tuple[str, str, SQLiteVecStore]]:

@@ -2,6 +2,7 @@ import argparse
 from typing import Any
 
 from case_1.agent import Agent
+from case_1.agent.models import Verdict
 
 
 def run_query(agent: Agent, text: str) -> None:
@@ -10,9 +11,14 @@ def run_query(agent: Agent, text: str) -> None:
             print(f"\n[Уточнённый запрос] {payload.get('refined_query', '')}")
         elif node == "rag_subagent":
             for r in payload.get("pending_results") or []:
-                if r.get("extract"):
+                answer = r.get("answer")
+                if (
+                    answer is not None
+                    and answer.verdict in (Verdict.ANSWERS, Verdict.PARTIAL)
+                ):
                     status = (
-                        f"выжимка получена (уверенность {r.get('confidence', 0):.2f})"
+                        f"ответ получен (verdict={answer.verdict.value}, "
+                        f"цитат: {len(answer.evidence)})"
                     )
                 else:
                     status = f"нет данных ({r.get('note', '')})"

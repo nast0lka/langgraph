@@ -1,8 +1,13 @@
 from typing import Any, cast
 
+from langchain.agents import create_agent
+from langchain_core.tools import tool
+from langgraph.errors import GraphRecursionError
 from langgraph.types import Send
 
+from case_1.rag import LocalVectorRAG, resolve_db
 from case_1.rag.config import rag_config
+from case_1.rag.local_rag import format_hits
 
 from ..config import Registry, get_llm
 from ..models import RefinedQuery, SubAgentExtract, Synthesis, Verdict
@@ -19,12 +24,41 @@ _RAG_ERRORS = (
     OSError,
 )
 
-_VERDICT_CONFIDENCE = {
-    Verdict.ANSWERS: 1.0,
-    Verdict.PARTIAL: 0.6,
-    Verdict.NONE: 0.0,
-    Verdict.UNCERTAIN: 0.3,
-}
+
+@tool
+def search_source(query: str, db_name: str) -> str:
+    """Семантический поиск по конкретной векторной БД. Возвращает релевантные фрагменты."""
+    rag = LocalVectorRAG()
+    hits = rag.retrieve(query, rag_config.top_k, db_path=resolve_db(db_name))
+    return format_hits(hits) if hits else "По запросу ничего не найдено."
+
+
+agent1 = create_agent(
+    model=get_llm(),   # свой параметр на каждого агента
+    tools=[search_source],
+    system_prompt=SUBAGENT_SYSTEM,
+    response_format=SubAgentExtract,
+)
+
+agent2 = create_agent(
+    model=get_llm(),   # свой параметр на каждого агента
+    tools=[search_source],
+    system_prompt=SUBAGENT_SYSTEM,
+    response_format=SubAgentExtract,
+)
+
+agent3 = create_agent(
+    model=get_llm(),   # свой параметр на каждого агента
+    tools=[search_source],
+    system_prompt=SUBAGENT_SYSTEM,
+    response_format=SubAgentExtract,
+)
+
+AGENT_DEFS: list[tuple[str, str, object]] = [
+    ("agent1", "docs", agent1),
+    ("agent2", "json", agent2),
+    ("agent3", "db", agent3),
+]
 
 
 def _format_extract(answer: SubAgentExtract) -> str:
@@ -57,85 +91,83 @@ def refine_query(state: AgentState) -> dict[str, Any]:
     return {"refined_query": refined}
 
 
-def make_route_to_subagents(sources: list[str]):
+def make_route_to_agents():
     def route(state: AgentState) -> list[Send]:
         query = state.get("refined_query") or state["user_query"]
         return [
-            Send(
-                "rag_subagent",
-                {
-                    "source": source,
-                    "query": query,
-                    "user_query": state["user_query"],
-                },
-            )
-            for source in sources
+            Send(name, {"query": query, "user_query": state["user_query"]})
+            for name, _, _ in AGENT_DEFS
         ]
 
     return route
 
 
-def make_subagent(registry: Registry):
-    def rag_subagent(state: AgentState) -> dict[str, Any]:
-        source = state.get("source", "")
-        query = state.get("query", "")
-        user_query = state.get("user_query", "") or query
-        source_desc, rag = registry[source]
+def make_agent_node(agent, source: str, registry: Registry):
+    def agent_node(state: AgentState) -> dict[str, Any]:
+        user_query = state.get("user_query", "")
+        query = state.get("query", "") or state.get("refined_query") or user_query
+        source_desc, _ = registry[source]
 
         result: SubAgentResult = {
             "source": source,
             "source_desc": source_desc,
-            "extract": None,
-            "confidence": 0.0,
+            "answer": None,
             "note": "",
         }
         try:
-            docs = rag.retrieve(query, rag_config.top_k)
-        except _RAG_ERRORS as exc:
-            docs = []
-            result["note"] = f"ошибка поиска: {exc}"
-
-        if not docs:
-            if not result["note"]:
-                result["note"] = "ничего не найдено"
-            return {"pending_results": [result]}
-
-        context = "\n\n".join(
-            f"[Фрагмент {i + 1}]\n{doc['text']}" for i, doc in enumerate(docs)
-        )
-        prompt = (
-            f"Источник: {source_desc}\n"
-            f"Исходный запрос пользователя: {user_query}\n"
-            f"Термины для поиска (подсказки): {query}\n\n"
-            f"Найденные документы:\n{context}\n\n"
-            "Извлеки выдержку с фактами, релевантными исходному запросу пользователя."
-        )
-        try:
-            answer = cast(
-                SubAgentExtract,
-                get_llm()
-                .with_structured_output(SubAgentExtract)
-                .invoke([("system", SUBAGENT_SYSTEM), ("human", prompt)]),
+            out = agent.invoke(
+                {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": (
+                                f"Источник: {source_desc}\n"
+                                f"Исходный запрос пользователя: {user_query}\n"
+                                f"Термины для поиска (подсказки): {query}\n\n"
+                                f"Ищи данные только в векторной БД '{source}': "
+                                "вызывай search_source с db_name='<имя БД>'. "
+                                "Можно несколько запросов, но не более 3."
+                            ),
+                        }
+                    ]
+                },
+                config={"recursion_limit": 15},
             )
-            if answer.verdict in (Verdict.ANSWERS, Verdict.PARTIAL) and answer.evidence:
-                result["extract"] = _format_extract(answer)
-                result["confidence"] = _VERDICT_CONFIDENCE[answer.verdict]
-            else:
-                note = f"релевантных фактов нет (verdict={answer.verdict.value})"
-                if answer.missing:
-                    note += f"; {answer.missing}"
-                result["note"] = note
+            answer = out.get("structured_response")
+            if answer is not None:
+                result["answer"] = cast(SubAgentExtract, answer)
+                if (
+                    result["answer"].verdict not in (Verdict.ANSWERS, Verdict.PARTIAL)
+                    or not result["answer"].evidence
+                ):
+                    note = (
+                        "релевантных фактов нет "
+                        f"(verdict={result['answer'].verdict.value})"
+                    )
+                    if result["answer"].missing:
+                        note += f"; {result['answer'].missing}"
+                    result["note"] = note
+        except GraphRecursionError:
+            result["note"] = "лимит шагов поиска исчерпан"
         except _RAG_ERRORS as exc:
-            result["note"] = f"ошибка извлечения: {exc}"
+            result["note"] = f"ошибка поиска: {exc}"
 
         return {"pending_results": [result]}
 
-    return rag_subagent
+    return agent_node
 
 
 def synthesize(state: AgentState) -> dict[str, Any]:
     results = state.get("pending_results") or []
-    usable = [r for r in results if r.get("extract")]
+    usable: list[tuple[str, SubAgentExtract]] = []
+    for r in results:
+        answer = r.get("answer")
+        if (
+            answer is not None
+            and answer.verdict in (Verdict.ANSWERS, Verdict.PARTIAL)
+            and answer.evidence
+        ):
+            usable.append((r["source_desc"], answer))
 
     if not usable:
         return {
@@ -144,7 +176,8 @@ def synthesize(state: AgentState) -> dict[str, Any]:
         }
 
     parts = "\n\n".join(
-        f"### Источник: {r['source_desc']}\n{r['extract']}" for r in usable
+        f"### Источник: {source_desc}\n{_format_extract(answer)}"
+        for source_desc, answer in usable
     )
     prompt = (
         f"Вопрос пользователя: {state['user_query']}\n\n"

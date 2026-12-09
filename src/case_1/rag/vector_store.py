@@ -44,6 +44,20 @@ def database_path(directory: str | Path, db_dir: str | Path | None = None) -> Pa
     return base / f"{_slug(root.name or 'root')}-{digest}{_DB_SUFFIX}"
 
 
+DB_ALIASES: dict[str, Path] = {
+    "docs": database_path("data/docs"),
+    "json": database_path("data/json"),
+    "db": database_path("data/db"),
+}
+
+
+def resolve_db(name_or_path: str | Path) -> Path:
+    """Сопоставляет имя БД с путём к её файлу; иначе трактует значение как путь."""
+    if isinstance(name_or_path, Path):
+        return name_or_path
+    return DB_ALIASES.get(name_or_path, Path(name_or_path))
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -81,14 +95,14 @@ class SQLiteVecStore:
         embedder=None,
         min_score: float | None = None,
     ):
-        self.db_path = Path(db_path)
+        self.db_path = resolve_db(db_path)
         self._embedder = embedder  # ленивая инициализация
         self.min_score = rag_config.min_score if min_score is None else min_score
         self._directory: str | None = None
 
     @cached_property
-    def embedder(self):
-        return self._embedder if self._embedder is not None else get_embedder()
+    def embedder(self):  # pyright: ignore[reportUnknownParameterType]
+        return self._embedder if self._embedder is not None else get_embedder()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
 
     @property
     def directory(self) -> str | None:

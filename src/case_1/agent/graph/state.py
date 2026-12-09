@@ -1,6 +1,8 @@
 import operator
 from typing import Annotated, NotRequired, TypedDict
 
+from ..models import SubAgentExtract
+
 
 def reduce_results(new: list | None, old: list | None) -> list:
     if new is None:
@@ -11,8 +13,7 @@ def reduce_results(new: list | None, old: list | None) -> list:
 class SubAgentResult(TypedDict):
     source: str
     source_desc: str
-    extract: str | None
-    confidence: float
+    answer: SubAgentExtract | None
     note: str
 
 
