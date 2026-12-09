@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 
 from case_1.rag.config import rag_config
 
-from ..config import agent_config, get_llm
+from ..config import get_llm
 
 _RAG_ERRORS = (
     ValueError,
@@ -68,25 +68,7 @@ SYNTHESIS_SYSTEM = (
 def refine_query(state: dict) -> dict:
     llm = get_llm()
     user_query = state["user_query"]
-    history = state.get("query_history") or []
-    feedback = state.get("retry_feedback") or ""
-    attempts = state.get("refine_attempts", 0) + 1
-    update = {"refine_attempts": attempts, "pending_results": None}
-
-    if attempts > agent_config.max_refine_attempts:
-        update["refined_query"] = state.get("refined_query") or user_query
-        update["retry_feedback"] = ""
-        return update
-
     prompt = f"Исходный запрос пользователя: {user_query}"
-    if feedback:
-        prompt += (
-            f"\n\nПредыдущая попытка поиска не дала результатов. Причина: {feedback}"
-            "\nСформулируй запрос иначе: используй другие термины и синонимы."
-        )
-    if history:
-        prompt += "\n\nПредыдущие формулировки (не повторяй их): " + "; ".join(history)
-
     try:
         refined = (
             llm.with_structured_output(RefinedQuery)
@@ -95,13 +77,9 @@ def refine_query(state: dict) -> dict:
         )
     except _RAG_ERRORS:
         refined = ""
-    if not refined or refined in history:
+    if not refined:
         refined = user_query
-
-    update["refined_query"] = refined
-    update["query_history"] = [refined]
-    update["retry_feedback"] = ""
-    return update
+    return {"refined_query": refined}
 
 
 def make_route_to_subagents(sources: list[str]):
@@ -181,16 +159,8 @@ def synthesize(state: dict) -> dict:
     usable = [r for r in results if r.get("extract")]
 
     if not usable:
-        attempts = state.get("refine_attempts", 0)
-        if attempts >= agent_config.max_refine_attempts:
-            return {
-                "final_answer": "В доступных источниках не найдено информации по запросу.",
-                "contradictions": [],
-                "retry_feedback": "",
-            }
         return {
-            "retry_feedback": "поиск не вернул ни одного релевантного фрагмента",
-            "final_answer": "",
+            "final_answer": "В доступных источниках не найдено информации по запросу.",
             "contradictions": [],
         }
 
@@ -211,17 +181,9 @@ def synthesize(state: dict) -> dict:
         return {
             "final_answer": synthesis.answer,
             "contradictions": synthesis.contradictions,
-            "retry_feedback": "",
         }
     except _RAG_ERRORS:
         return {
             "final_answer": parts,
             "contradictions": [],
-            "retry_feedback": "",
         }
-
-
-def route_after_synthesis(state: dict) -> str:
-    if state.get("retry_feedback"):
-        return "refine_query"
-    return "__end__"

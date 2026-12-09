@@ -16,10 +16,6 @@ def run_query(agent: Agent, text: str) -> None:
                 else:
                     status = f"нет данных ({r.get('note', '')})"
                 print(f"[Саб-агент {r.get('source')}] {status}")
-        elif node == "synthesize" and payload.get("retry_feedback"):
-            print(
-                f"[Синтез] {payload['retry_feedback']} — переформулирую запрос..."
-            )
 
     outcome = agent.query(text, on_update=on_update)
     print(f"\n[Итоговый ответ]\n{outcome.get('final_answer', '')}")

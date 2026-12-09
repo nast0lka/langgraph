@@ -18,7 +18,7 @@ class Agent:
         self.registry = registry if registry is not None else build_registry()
         self.graph = build_graph(self.registry)
 
-    def query(self, text: str, on_update=None) -> dict:
+    def query(self, text: str, on_update=None):
         """Прогнать один запрос через граф и вернуть итоговый результат.
 
         Возвращает dict с ключами: refined_query, final_answer, contradictions,
@@ -27,14 +27,11 @@ class Agent:
         init: AgentState = {
             "user_query": text,
             "refined_query": "",
-            "query_history": [],
-            "refine_attempts": 0,
             "pending_results": [],
             "contradictions": [],
-            "retry_feedback": "",
         }
         config = {"recursion_limit": self.config.recursion_limit}
-        outcome: dict = {
+        outcome = {
             "refined_query": "",
             "final_answer": "",
             "contradictions": [],
@@ -53,8 +50,6 @@ class Agent:
                         for r in payload.get("pending_results") or []:
                             outcome["subagents"].append(dict(r))
                     elif node == "synthesize":
-                        if payload.get("retry_feedback"):
-                            continue
                         outcome["final_answer"] = payload.get("final_answer", "")
                         outcome["contradictions"] = list(
                             payload.get("contradictions") or []

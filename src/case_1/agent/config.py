@@ -19,7 +19,6 @@ class AgentConfig:
     json_file: str = os.getenv("JSON_FILE", "employees.json")
     db_file: str = os.getenv("DB_FILE", "company.db")
 
-    max_refine_attempts: int = int(os.getenv("MAX_REFINE_ATTEMPTS", "3"))
     recursion_limit: int = int(os.getenv("RECURSION_LIMIT", "40"))
 
 

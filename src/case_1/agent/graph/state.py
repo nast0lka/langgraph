@@ -10,10 +10,7 @@ def reduce_results(new: list | None, old: list | None) -> list:
 
 class AgentState(TypedDict, total=False):
     user_query: str
-    refined_query: str
-    retry_feedback: str
-    query_history: Annotated[list[str], operator.add]
-    refine_attempts: int
+    refined_query: str #уточнённая формулировка с добавленными терминами и синонимами
     pending_results: Annotated[list[dict], reduce_results]
     final_answer: str
     contradictions: Annotated[list[str], operator.add]

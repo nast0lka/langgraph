@@ -4,7 +4,6 @@ from .nodes import (
     make_route_to_subagents,
     make_subagent,
     refine_query,
-    route_after_synthesis,
     synthesize,
 )
 from .state import AgentState
@@ -23,9 +22,5 @@ def build_graph(registry: dict):
         ["rag_subagent"],
     )
     graph.add_edge("rag_subagent", "synthesize")
-    graph.add_conditional_edges(
-        "synthesize",
-        route_after_synthesis,
-        {"refine_query": "refine_query", "__end__": END},
-    )
+    graph.add_edge("synthesize", END)
     return graph.compile()
