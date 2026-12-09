@@ -102,7 +102,7 @@ python -m case_1.rag.sqlite_vec_store --dirs data/docs data/json --rebuild
 ```python
 from case_1.rag import LocalVectorRAG
 
-rag = LocalVectorRAG()              # находит все БД из VECTOR_DB_DIR
+rag = LocalVectorRAG()  # находит все БД из VECTOR_DB_DIR
 hits = rag.retrieve("Сколько дней отпуска?", k=5)
 # [{"text": ..., "meta": {"file": ...}, "score": ...}, ...]
 ```

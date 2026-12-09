@@ -3,10 +3,16 @@ import hashlib
 import json
 import os
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
+from typing import Any, TypedDict
 
 from .config import rag_config
+
+
+class Chunk(TypedDict):
+    text: str
+    meta: dict[str, Any]
 
 _TEXT_SUFFIXES = {".txt", ".md"}
 _SQLITE_SUFFIXES = {".db", ".sqlite", ".sqlite3"}
@@ -102,7 +108,7 @@ def _quote_identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _load_text(path: Path, rel: str, chunk_size: int) -> list[dict]:
+def _load_text(path: Path, rel: str, chunk_size: int) -> list[Chunk]:
     text = path.read_text(encoding="utf-8-sig", errors="ignore")
     return [
         {
@@ -117,7 +123,7 @@ def _load_text(path: Path, rel: str, chunk_size: int) -> list[dict]:
     ]
 
 
-def _load_json(path: Path, rel: str) -> list[dict]:
+def _load_json(path: Path, rel: str) -> list[Chunk]:
     with path.open("r", encoding="utf-8-sig") as file:
         data = json.load(file)
     return [
@@ -129,12 +135,14 @@ def _load_json(path: Path, rel: str) -> list[dict]:
     ]
 
 
-def _load_csv(path: Path, rel: str) -> list[dict]:
-    chunks: list[dict] = []
+def _load_csv(path: Path, rel: str) -> list[Chunk]:
+    chunks: list[Chunk] = []
     with path.open("r", encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
         for row_number, row in enumerate(reader, start=1):
-            text = " | ".join(f"{key} = {_shorten(value)}" for key, value in row.items())
+            text = " | ".join(
+                f"{key} = {_shorten(value)}" for key, value in row.items()
+            )
             chunks.append(
                 {
                     "text": text,
@@ -144,10 +152,10 @@ def _load_csv(path: Path, rel: str) -> list[dict]:
     return chunks
 
 
-def _load_docx(path: Path, rel: str, chunk_size: int) -> list[dict]:
+def _load_docx(path: Path, rel: str, chunk_size: int) -> list[Chunk]:
     from docx import Document as DocxDocument
 
-    document = DocxDocument(path)
+    document = DocxDocument(str(path))
     items: list[tuple[str, str]] = []
     headings: list[str] = []
 
@@ -155,15 +163,16 @@ def _load_docx(path: Path, rel: str, chunk_size: int) -> list[dict]:
         text = paragraph.text.strip()
         if not text:
             continue
-        style = (paragraph.style.name or "").lower()
-        if style.startswith(("heading", "заголовок")):
-            digits = "".join(ch for ch in (paragraph.style.name or "") if ch.isdigit())
+        style = paragraph.style
+        style_name = (style.name or "") if style is not None else ""
+        if style_name.lower().startswith(("heading", "заголовок")):
+            digits = "".join(ch for ch in style_name if ch.isdigit())
             level = int(digits) if digits else 1
             headings = headings[: level - 1] + [text]
         else:
             items.append((" > ".join(headings), text))
 
-    chunks: list[dict] = []
+    chunks: list[Chunk] = []
     current_head: str | None = None
     current_texts: list[str] = []
     size = 0
@@ -200,8 +209,8 @@ def _load_docx(path: Path, rel: str, chunk_size: int) -> list[dict]:
     return chunks
 
 
-def _load_sqlite(path: Path, rel: str, row_limit: int) -> list[dict]:
-    chunks: list[dict] = []
+def _load_sqlite(path: Path, rel: str, row_limit: int) -> list[Chunk]:
+    chunks: list[Chunk] = []
     uri = f"file:{path.as_posix()}?mode=ro"
     connection = sqlite3.connect(uri, uri=True)
     connection.text_factory = lambda raw: raw.decode("utf-8", errors="replace")
@@ -223,9 +232,9 @@ def _load_sqlite(path: Path, rel: str, row_limit: int) -> list[dict]:
                     column[1]
                     for column in connection.execute(f"PRAGMA table_info({quoted})")
                 ]
-                count = connection.execute(
-                    f"SELECT COUNT(*) FROM {quoted}"
-                ).fetchone()[0]
+                count = connection.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[
+                    0
+                ]
             except sqlite3.DatabaseError:
                 continue
 
@@ -271,7 +280,7 @@ def _load_sqlite(path: Path, rel: str, row_limit: int) -> list[dict]:
     return chunks
 
 
-def _load_chunks(path: Path, rel: str) -> list[dict]:
+def _load_chunks(path: Path, rel: str) -> list[Chunk]:
     suffix = path.suffix.lower()
     if suffix == ".docx":
         return _load_docx(path, rel, rag_config.chunk_size)

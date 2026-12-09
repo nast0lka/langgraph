@@ -1,33 +1,21 @@
 import argparse
 import sqlite3
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 if __package__:
-    from .config import rag_config
-    from .embeddings import get_embedder
+    from .config import get_embedder, rag_config
     from .local_rag import LocalVectorRAG
-    from .vector_store import (
-        IndexStats,
-        SQLiteVecStore,
-        database_path,
-        index_directories,
-    )
+    from .vector_store import SearchHit, index_directories
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from case_1.rag.config import rag_config
-    from case_1.rag.embeddings import get_embedder
+    from case_1.rag.config import get_embedder, rag_config
     from case_1.rag.local_rag import LocalVectorRAG
-    from case_1.rag.vector_store import (
-        IndexStats,
-        SQLiteVecStore,
-        database_path,
-        index_directories,
-    )
+    from case_1.rag.vector_store import SearchHit, index_directories
 
 
-def _print_hits(hits: list[dict]) -> None:
+def _print_hits(hits: list[SearchHit]) -> None:
     if not hits:
         print("Ничего не найдено.")
         return
@@ -43,8 +31,8 @@ def _print_hits(hits: list[dict]) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     try:
-        sys.stdout.reconfigure(errors="replace")
-    except (AttributeError, ValueError):
+        sys.stdout.reconfigure(errors="replace")  # pyright: ignore[reportAttributeAccessIssue]
+    except AttributeError, ValueError:
         pass
 
     parser = argparse.ArgumentParser(

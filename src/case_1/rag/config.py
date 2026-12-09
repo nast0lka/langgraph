@@ -2,6 +2,7 @@ import os
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
+from langchain_openai import OpenAIEmbeddings
 
 load_dotenv()
 
@@ -10,7 +11,6 @@ load_dotenv()
 class RAGConfig:
     openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
 
-    embed_provider: str = os.getenv("EMBED_PROVIDER", "openai")
     embed_model: str = os.getenv("EMBED_MODEL", "text-embedding-3-small")
     embed_batch_size: int = int(os.getenv("EMBED_BATCH_SIZE", "64"))
 
@@ -23,3 +23,10 @@ class RAGConfig:
 
 
 rag_config = RAGConfig()
+
+
+def get_embedder():
+    return OpenAIEmbeddings(
+        model=rag_config.embed_model,
+        api_key=rag_config.openai_api_key,  # pyright: ignore[reportArgumentType]
+    )

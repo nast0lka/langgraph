@@ -1,9 +1,19 @@
+from collections.abc import Callable
+from typing import Any, TypedDict
+
+from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphRecursionError
 
-from .config import AgentConfig, agent_config
+from .config import AgentConfig, Registry, agent_config, build_registry
 from .graph.builder import build_graph
 from .graph.state import AgentState
-from .registry import build_registry
+
+
+class QueryOutcome(TypedDict):
+    refined_query: str
+    final_answer: str
+    contradictions: list[str]
+    subagents: list[dict[str, Any]]
 
 
 class Agent:
@@ -13,15 +23,19 @@ class Agent:
     затем отвечает на произвольное число запросов.
     """
 
-    def __init__(self, registry: dict | None = None, config: AgentConfig | None = None):
+    def __init__(self, registry: Registry | None = None, config: AgentConfig | None = None):
         self.config = config or agent_config
         self.registry = registry if registry is not None else build_registry()
         self.graph = build_graph(self.registry)
 
-    def query(self, text: str, on_update=None):
+    def query(
+        self,
+        text: str,
+        on_update: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> QueryOutcome:
         """Прогнать один запрос через граф и вернуть итоговый результат.
 
-        Возвращает dict с ключами: refined_query, final_answer, contradictions,
+        Возвращает QueryOutcome: refined_query, final_answer, contradictions,
         subagents (список выжимок каждого источника).
         """
         init: AgentState = {
@@ -30,15 +44,15 @@ class Agent:
             "pending_results": [],
             "contradictions": [],
         }
-        config = {"recursion_limit": self.config.recursion_limit}
-        outcome = {
+        run_config: RunnableConfig = {"recursion_limit": self.config.recursion_limit}
+        outcome: QueryOutcome = {
             "refined_query": "",
             "final_answer": "",
             "contradictions": [],
             "subagents": [],
         }
         try:
-            for update in self.graph.stream(init, config, stream_mode="updates"):
+            for update in self.graph.stream(init, run_config, stream_mode="updates"):
                 for node, payload in update.items():
                     if not isinstance(payload, dict):
                         continue

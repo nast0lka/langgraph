@@ -4,7 +4,13 @@ from dataclasses import dataclass
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 
+from case_1.rag import LocalVectorRAG, SQLiteVecStore
+
+SourceEntry = tuple[str, SQLiteVecStore]
+Registry = dict[str, SourceEntry]
+
 load_dotenv()
+
 
 
 @dataclass
@@ -32,3 +38,17 @@ def get_llm() -> ChatOpenAI:
         base_url=agent_config.llm_base_url,
         temperature=agent_config.llm_temperature,
     )
+
+
+def build_registry() -> Registry:
+    """Собрать источники из готовых локальных векторных БД."""
+    rag = LocalVectorRAG()
+    if not rag.stores:
+        raise FileNotFoundError(
+            f"Не найдены локальные векторные БД в {rag.db_dir}."
+            "Сначала проиндексируйте каталоги:\n"
+            "  python -m case_1.rag.sqlite_vec_store "
+            "--dirs data/docs data/json data/db"
+        )
+
+    return {key: (description, store) for key, description, store in rag.iter_sources()}

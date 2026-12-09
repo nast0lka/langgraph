@@ -1,9 +1,13 @@
+from typing import Any, cast
+
 from langgraph.types import Send
-from pydantic import BaseModel, Field
 
 from case_1.rag.config import rag_config
 
-from ..config import get_llm
+from ..config import Registry, get_llm
+from ..models import RefinedQuery, SubAgentExtract, Synthesis, Verdict
+from ..prompt import REFINE_SYSTEM, SUBAGENT_SYSTEM, SYNTHESIS_SYSTEM
+from .state import AgentState, SubAgentResult
 
 _RAG_ERRORS = (
     ValueError,
@@ -15,64 +19,35 @@ _RAG_ERRORS = (
     OSError,
 )
 
-
-class RefinedQuery(BaseModel):
-    query: str = Field(description="Переформулированный поисковый запрос")
-
-
-class SubAgentExtract(BaseModel):
-    relevant: bool = Field(
-        description="есть ли в документах информация, относящаяся к запросу"
-    )
-    extract: str = Field(
-        description="выдержка, содержащая только релевантные запросу факты"
-    )
-    confidence: float = Field(
-        default=0.5, ge=0.0, le=1.0, description="уверенность в релевантности"
-    )
+_VERDICT_CONFIDENCE = {
+    Verdict.ANSWERS: 1.0,
+    Verdict.PARTIAL: 0.6,
+    Verdict.NONE: 0.0,
+    Verdict.UNCERTAIN: 0.3,
+}
 
 
-class Synthesis(BaseModel):
-    answer: str = Field(description="итоговый ответ пользователю")
-    contradictions: list[str] = Field(
-        default_factory=list,
-        description="список противоречий между источниками, каждое с указанием источников",
-    )
+def _format_extract(answer: SubAgentExtract) -> str:
+    text = " ".join(f"[{ev.chunk_ref}] {ev.quote}" for ev in answer.evidence)
+    if answer.summary:
+        text += f"\nКратко: {answer.summary}"
+    if answer.missing:
+        text += f"\nЧего не хватает: {answer.missing}"
+    return text
 
 
-REFINE_SYSTEM = (
-    "Ты корректируешь поисковые запросы перед поиском в корпоративной базе знаний. "
-    "Твоя задача — сделать запрос максимально точным для семантического поиска: "
-    "убери разговорные обороты, добавь ключевые термины и синонимы, "
-    "сохрани язык оригинала. Не отвечай на запрос, только переформулируй его."
-)
-
-SUBAGENT_SYSTEM = (
-    "Ты поисковый агент, работающий строго по одному источнику информации. "
-    "Отвечай только на основе предоставленных документов. "
-    "Извлекай только факты, относящиеся к запросу, с указанием раздела, пути или таблицы. "
-    "Не выдумывай и не добавляй внешние знания. "
-    "Если в документах нет ничего релевантного — relevant=false."
-)
-
-SYNTHESIS_SYSTEM = (
-    "Ты аналитик, сводящий выдержки из нескольких источников информации в итоговый ответ. "
-    "Отвечай на языке запроса пользователя. "
-    "КРИТИЧЕСКИ ВАЖНО: если выдержки из разных источников противоречат друг другу "
-    "(разные числа, даты, факты), НЕ выбирай произвольную версию — "
-    "обязательно сообщи пользователю о противоречии, приведя оба варианта с указанием источников. "
-    "Поле contradictions заполняй только реально обнаруженными противоречиями."
-)
-
-
-def refine_query(state: dict) -> dict:
+def refine_query(state: AgentState) -> dict[str, Any]:
     llm = get_llm()
     user_query = state["user_query"]
     prompt = f"Исходный запрос пользователя: {user_query}"
     try:
         refined = (
-            llm.with_structured_output(RefinedQuery)
-            .invoke([("system", REFINE_SYSTEM), ("human", prompt)])
+            cast(
+                RefinedQuery,
+                llm.with_structured_output(RefinedQuery).invoke(
+                    [("system", REFINE_SYSTEM), ("human", prompt)]
+                ),
+            )
             .query.strip()
         )
     except _RAG_ERRORS:
@@ -83,7 +58,7 @@ def refine_query(state: dict) -> dict:
 
 
 def make_route_to_subagents(sources: list[str]):
-    def route(state: dict) -> list[Send]:
+    def route(state: AgentState) -> list[Send]:
         query = state.get("refined_query") or state["user_query"]
         return [
             Send(
@@ -100,14 +75,14 @@ def make_route_to_subagents(sources: list[str]):
     return route
 
 
-def make_subagent(registry: dict):
-    def rag_subagent(state: dict) -> dict:
-        source = state["source"]
-        query = state["query"]
-        user_query = state.get("user_query") or query
+def make_subagent(registry: Registry):
+    def rag_subagent(state: AgentState) -> dict[str, Any]:
+        source = state.get("source", "")
+        query = state.get("query", "")
+        user_query = state.get("user_query", "") or query
         source_desc, rag = registry[source]
 
-        result = {
+        result: SubAgentResult = {
             "source": source,
             "source_desc": source_desc,
             "extract": None,
@@ -136,16 +111,20 @@ def make_subagent(registry: dict):
             "Извлеки выдержку с фактами, релевантными исходному запросу пользователя."
         )
         try:
-            answer = (
+            answer = cast(
+                SubAgentExtract,
                 get_llm()
                 .with_structured_output(SubAgentExtract)
-                .invoke([("system", SUBAGENT_SYSTEM), ("human", prompt)])
+                .invoke([("system", SUBAGENT_SYSTEM), ("human", prompt)]),
             )
-            if answer.relevant and answer.extract.strip():
-                result["extract"] = answer.extract.strip()
-                result["confidence"] = float(answer.confidence)
+            if answer.verdict in (Verdict.ANSWERS, Verdict.PARTIAL) and answer.evidence:
+                result["extract"] = _format_extract(answer)
+                result["confidence"] = _VERDICT_CONFIDENCE[answer.verdict]
             else:
-                result["note"] = "релевантных фактов нет"
+                note = f"релевантных фактов нет (verdict={answer.verdict.value})"
+                if answer.missing:
+                    note += f"; {answer.missing}"
+                result["note"] = note
         except _RAG_ERRORS as exc:
             result["note"] = f"ошибка извлечения: {exc}"
 
@@ -154,7 +133,7 @@ def make_subagent(registry: dict):
     return rag_subagent
 
 
-def synthesize(state: dict) -> dict:
+def synthesize(state: AgentState) -> dict[str, Any]:
     results = state.get("pending_results") or []
     usable = [r for r in results if r.get("extract")]
 
@@ -173,10 +152,11 @@ def synthesize(state: dict) -> dict:
         "Составь итоговый ответ на вопрос, опираясь только на выдержки."
     )
     try:
-        synthesis = (
+        synthesis = cast(
+            Synthesis,
             get_llm()
             .with_structured_output(Synthesis)
-            .invoke([("system", SYNTHESIS_SYSTEM), ("human", prompt)])
+            .invoke([("system", SYNTHESIS_SYSTEM), ("human", prompt)]),
         )
         return {
             "final_answer": synthesis.answer,

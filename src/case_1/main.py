@@ -1,10 +1,11 @@
 import argparse
+from typing import Any
 
 from case_1.agent import Agent
 
 
 def run_query(agent: Agent, text: str) -> None:
-    def on_update(node: str, payload: dict) -> None:
+    def on_update(node: str, payload: dict[str, Any]) -> None:
         if node == "refine_query":
             print(f"\n[Уточнённый запрос] {payload.get('refined_query', '')}")
         elif node == "rag_subagent":
@@ -50,7 +51,7 @@ def main() -> None:
     while True:
         try:
             text = input("\nЗапрос> ").strip()
-        except (EOFError, KeyboardInterrupt):
+        except EOFError, KeyboardInterrupt:
             break
         if not text:
             continue
